@@ -14,7 +14,7 @@ import mido
 import midi2voice
 from midi2voice import english, sinsy, voicebank
 from midi2voice.melody import melody
-from midi2voice.midi2xml import midi2xml
+from midi2voice.midi2xml import mandarin_pinyin, midi2xml
 from midi2voice.spanish import align, kana, phonetize, split, stresses, syllabify, syllables
 
 INPUTS = Path(__file__).resolve().parents[1]/"inputs"
@@ -80,6 +80,11 @@ class ScoreTest(Folder):
             self.assertEqual(len(root.findall(".//lyric")), len(melody(INPUTS/f"{name}.mid")[0]))
 
 
+class MandarinTest(unittest.TestCase):
+    def test_pinyin(self):
+        self.assertEqual(mandarin_pinyin(["一闪，一闪\n", "liang jing 晶!\n"]), ["yi", "shan", "yi", "shan", "liang", "jing", "jing"])
+
+
 class SpanishTest(unittest.TestCase):
     def test_hold(self):
         notes = [(0, 1, 60), (1, 2, 62)]
@@ -141,7 +146,7 @@ class EnglishTest(unittest.TestCase):
 
 class BackendTest(Folder):
     def test_missing_sinsy_dependencies(self):
-        for package in ("requests", "pyphen"):
+        for package in ("requests", "pyphen", "pypinyin"):
             loaded = {k: v for k, v in sys.modules.items() if k not in ("midi2voice.sinsy", "midi2voice.midi2xml", "midi2voice.lyrics_tokenizer")}
             loaded[package] = None
             hidden = {k: v for k, v in vars(midi2voice).items() if k not in ("sinsy", "midi2xml", "lyrics_tokenizer")}

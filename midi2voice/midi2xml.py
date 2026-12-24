@@ -1,7 +1,9 @@
 """Write the MusicXML score that Sinsy needs, from a MIDI melody and its lyrics."""
+import re
 from xml.sax.saxutils import escape
 
 import mido
+from pypinyin import lazy_pinyin
 
 from .lyrics_tokenizer import cleanText, silabas_sentence, tokenize
 from .melody import melody
@@ -19,7 +21,9 @@ def midi2xml(lyrics, midi_path, xml_path, tempo=80, lang="english"):
 
 
 def sinsy_syllables(lyrics, notes, midi_path, lang):
-	if lang in ("mandarin", "japanese"):
+	if lang == "mandarin":
+		return mandarin_pinyin(lyrics)
+	if lang == "japanese":
 		return list("".join("".join(lyrics).split()))
 	if lang == "spanish":
 		return spanish_kana(lyrics, midi_path)
@@ -27,6 +31,11 @@ def sinsy_syllables(lyrics, notes, midi_path, lang):
 	if len(syllables) == len(notes):
 		return syllables
 	return tokenize(lyrics, [start for start, _, _ in notes])
+
+
+def mandarin_pinyin(lyrics):
+	"""Sinsy only pronounces Mandarin written in pinyin. Lyrics already in pinyin need spaces between syllables."""
+	return [s for line in lyrics for s in lazy_pinyin(line, errors=lambda text: re.findall("[a-zü]+", text.lower()))]
 
 
 def spanish_kana(lyrics, midi_path):

@@ -8,10 +8,10 @@ def load_sinsy():
 	try:
 		from . import midi2xml, sinsy
 	except ModuleNotFoundError as error:
-		if error.name not in ("requests", "pyphen"):
+		if error.name not in ("requests", "pyphen", "pypinyin"):
 			raise
 		raise RuntimeError(f"The legacy sinsy backend needs the '{error.name}' package. Install its dependencies with: "
-		                   "pip install requests Pyphen") from error
+		                   "pip install requests Pyphen pypinyin") from error
 	return midi2xml.midi2xml, sinsy
 
 

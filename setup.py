@@ -19,6 +19,6 @@ setuptools.setup(
         "Operating System :: OS Independent",
     ],
     install_requires=["cmudict", "mido", "numpy", "onnxruntime"],
-    extras_require={"sinsy": ["Pyphen", "requests"]},
+    extras_require={"sinsy": ["Pyphen", "pypinyin", "requests"]},
     python_requires='>=3.9',
 )

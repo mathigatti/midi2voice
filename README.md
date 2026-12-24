@@ -23,7 +23,7 @@ pip install git+https://github.com/mathigatti/midi2voice.git
 
 The first time you use `chiaki` it downloads the voice (about 450 MB) to `~/.cache/midi2voice`. Set `MIDI2VOICE_HOME` to use another folder, or `--voicebank` if you already have it. By downloading it you accept [its terms](https://chiaki.ch/en/character/chiaki#chiaki-terms).
 
-The legacy Sinsy backend needs two more packages:
+The legacy Sinsy backend needs a few more packages:
 
 ```bash
 pip install "midi2voice[sinsy] @ git+https://github.com/mathigatti/midi2voice.git"
@@ -85,6 +85,7 @@ python -m midi2voice -l shallow.txt -m shallow.mid -b sinsy -g male -t 96
 - Use a MIDI that contains only the vocal melody, and write one verse per line in the lyrics.
 - Syllables are split and matched to the notes automatically. Hyphens force a division (`ca-mi-nar`), and with `chiaki` or in Spanish a `_` separated by spaces holds the previous syllable for one more note.
 - Write numbers as words.
+- Mandarin lyrics can be Chinese characters or pinyin with a space between syllables.
 - English words that are not in the dictionary are sung by their spelling, with a warning.
 
 ### Try it on Colab

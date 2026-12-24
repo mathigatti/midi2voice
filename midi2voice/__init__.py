@@ -1,61 +1,49 @@
 import os
 import sys
-import urllib.request
 
-import requests
-
-from .midi2xml import midi2xml
-
-voices_ids = {
-	"english":
-		{"female": [9,10], "male": [11]},
-	"japanese":
-		{"female": [0,1,2,4,5,6,7], "male": [3,8]},
-	"mandarin":
-		{"female": [12], "male": []}
-}
-
-def renderize_voice(lyrics, midi_path, tempo=80, lang="english", gender="female", voiceindex=0, out_folder=".", vibpower=1, f0shift=0, synalpha=0.55):
-	VOICE_XML_PATH = os.path.join(out_folder,"voice.xml")
-	VOICE_WAV_PATH = os.path.join(out_folder,"voice.wav")
-
-	midi2xml(lyrics,midi_path,VOICE_XML_PATH,tempo, lang)
-	sinsy_request(VOICE_XML_PATH, VOICE_WAV_PATH, lang, gender, voiceindex, vibpower, f0shift, synalpha)
+BACKENDS = {"chiaki": ("english", "spanish"), "sinsy": ("english", "spanish", "japanese", "mandarin")}
 
 
-def voice_code(lang="english", gender="female", index=0):
-	if lang == "mandarin" and gender == "male":
-		raise Exception("No male voices available for mandarin :(")
-	options = voices_ids[lang][gender]
-	return options[index]
+def load_sinsy():
+	try:
+		from . import midi2xml, sinsy
+	except ModuleNotFoundError as error:
+		if error.name not in ("requests", "pyphen"):
+			raise
+		raise RuntimeError(f"The legacy sinsy backend needs the '{error.name}' package. Install its dependencies with: "
+		                   "pip install requests Pyphen") from error
+	return midi2xml.midi2xml, sinsy
 
-def sinsy_request(xml_file_path, wav_path, lang="english", gender="female", voiceindex=0, vibpower=1, f0shift=0, synalpha=0.55):
-	SPKR = voice_code(lang, gender, voiceindex)
 
-	headers = {'User-Agent': 'Mozilla/5.0'}
-	payload = {'SPKR_LANG': lang, 'SPKR': SPKR, 'VIBPOWER': vibpower, 'F0SHIFT': f0shift, "SYNALPHA": synalpha}
-	files = {'SYNSRC': open(xml_file_path,'rb')}
+def renderize_voice(lyrics, midi_path, tempo=None, lang="english", gender="female", voiceindex=0, out_folder=".", vibpower=1, f0shift=0, synalpha=0.55,
+                    backend="chiaki", voicebank=None, yeismo="sh", steps=(10, 10, 10), device="auto"):
+	"""Sing the lyrics (a list of lines) with the melody of a MIDI file and write voice.wav in out_folder.
 
-	# Sending post request and saving response as response object
-	r = requests.post(url='http://sinsy.sp.nitech.ac.jp/index.php', headers=headers, data=payload, files=files)
-	html_response = r.text.split("temp/")
+	backend is chiaki (offline) or sinsy (legacy, uploads the score to sinsy.jp).
+	tempo None means the MIDI tempo for chiaki and 80 for sinsy.
+	voiceindex, vibpower and synalpha only apply to sinsy; voicebank, yeismo, steps and device only to chiaki.
+	"""
+	if backend not in BACKENDS:
+		raise ValueError(f"Unknown backend '{backend}'. Use one of: {', '.join(BACKENDS)}")
+	if lang not in BACKENDS[backend]:
+		hint = ". Use the legacy sinsy backend (-b sinsy)" if lang in BACKENDS["sinsy"] else ""
+		raise ValueError(f"The {backend} backend does not sing in {lang}{hint}")
+	if backend == "chiaki" and gender != "female":
+		raise ValueError("CHiAKi is a female voice. For male voices use the legacy sinsy backend (-b sinsy)")
+	if tempo is not None and tempo <= 0:
+		raise ValueError("Tempo must be positive")
 
-	# Magical scraping of the website to find the name of the wav file generated
-	url_file_name = find_wav_name_on_website(html_response)
+	os.makedirs(out_folder, exist_ok=True)
+	wav_path = os.path.join(out_folder, "voice.wav")
 
-	if url_file_name is None:
-		raise Exception("No wav file found on sinsy.jp :( Try again or create an issue at https://github.com/mathigatti/midi2voice/issues if the problem persists.")
-	else:
-		download(url_file_name, wav_path)
+	if backend == "chiaki":
+		from .chiaki import render
+		render(lyrics, midi_path, wav_path, voicebank, lang, tempo, f0shift, yeismo, steps, device)
+		return
 
-def find_wav_name_on_website(htmlResponse):
-	url_file_name = None
-	for line in htmlResponse:
-		parts = line.split(".")
-		if parts[1][:3] == "wav":
-			url_file_name = parts[0]
-			break
-	return url_file_name
-
-def download(url_file_name, wav_path):
-	urllib.request.urlretrieve("http://sinsy.sp.nitech.ac.jp/temp/" + url_file_name + ".wav", wav_path)
+	midi2xml, sinsy = load_sinsy()
+	sinsy.voice_code(lang, gender, voiceindex)
+	print("Using Sinsy: the score is uploaded to sinsy.jp", file=sys.stderr)
+	xml_path = os.path.join(out_folder, "voice.xml")
+	midi2xml(lyrics, midi_path, xml_path, 80 if tempo is None else tempo, lang)
+	sinsy.sinsy_request(xml_path, wav_path, lang, gender, voiceindex, vibpower, f0shift, synalpha)

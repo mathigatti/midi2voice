@@ -1,14 +1,16 @@
 from collections import defaultdict
 
-from music21 import converter, instrument, note, chord
 import pyphen
 
 dic = pyphen.Pyphen(lang='en')
 
-def tokenize(text,midiPath):
+def tokenize(text, noteStarts):
+	text = [line for line in text if cleanText(line).strip()]
+	if not text:
+		raise ValueError("Empty lyrics")
 	new_text = "" 
 	i = 0
-	for n in notesPerVerse(midiPath):
+	for n in notesPerVerse(noteStarts):
 		verse = cleanText(text[i])
 		new_text += "|".join(vocals(verse,n)) + "|"
 		i = (i+1)%len(text)
@@ -16,30 +18,13 @@ def tokenize(text,midiPath):
 	new_text = new_text.strip()
 	return list(new_text.split("|"))
 
-def notesPerVerse(midiFile):
-
-	mid = converter.parse(midiFile)
-	
-	try:
-		instruments = instrument.partitionByInstrument(mid)
-		assert len(instruments.parts) == 1 # MIDI file must contain only vocals
-		for instrument_i in instruments.parts:
-		    notes_to_parse = instrument_i.recurse()
-
-	except:		
-		notes_to_parse = mid.flat.notes
-
-	notes_per_verse = 8
-
-	notes_to_parse = list(filter(lambda element : isinstance(element, note.Note) or isinstance(element, chord.Chord), notes_to_parse))
-
-	firstBar = int(notes_to_parse[0].offset/4)
-
+def notesPerVerse(noteStarts):
+	"""Count the notes in every group of 8 beats, from the first bar with notes. noteStarts are in beats."""
+	beats_per_verse = 8
+	firstBar = int(noteStarts[0]/4)
 	notesPerCompass = defaultdict(int)
-	for element in notes_to_parse:
-		start = element.offset
-		notesPerCompass[int((start-4*firstBar)/notes_per_verse)] += 1
-
+	for start in noteStarts:
+		notesPerCompass[int((start-4*firstBar)/beats_per_verse)] += 1
 	return list(notesPerCompass.values())
 
 continuation = "-"
@@ -68,7 +53,8 @@ def findSmallers(silabas):
     return i
 
 def silabas_word(text):
-    return dic.inserted(text).replace("-", continuation + "|").split("|")
+    # Words already split with hyphens keep that division.
+    return (text if "-" in text else dic.inserted(text)).replace("-", continuation + "|").split("|")
 
 def silabas_sentence(sentence):
     return sum([silabas_word(word) for word in sentence.split()],[])

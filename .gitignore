@@ -6,3 +6,5 @@
 build
 dist
 midi2voice.egg-info
+.venv
+rendered

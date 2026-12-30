@@ -8,6 +8,8 @@ Turn a melody (MIDI) and its lyrics (TXT) into a singing voice, in English and S
 
 Watch it in [English](https://youtu.be/S2Z0xi2kEjw) or [Spanish](https://youtu.be/3NmOJz2tX78).
 
+The Spanish lyrics were made with [poesia-skill](https://github.com/mathigatti/poesia-skill), a Claude Code skill that checks meter and rhyme. It is handy to write verses that fit a melody.
+
 ## Hello world
 
 With Python 3.9+:

@@ -1,4 +1,4 @@
-"""Spanish syllables with synalepha, stress, phonemes and a katakana approximation."""
+"""Spanish syllables with synalepha, stress and phonemes."""
 import re
 
 from .melody import Syllable, fit
@@ -164,35 +164,3 @@ def phonetize(groups, yeismo="sh"):
         result.append((before, vowel, after, notes))
         last, end = (after or [vowel])[-1], notes[-1][1]
     return result
-
-
-KANA = {"": "ア イ ウ エ オ", "k": "カ キ ク ケ コ", "s": "サ スィ ス セ ソ", "t": "タ ティ トゥ テ ト",
-        "n": "ナ ニ ヌ ネ ノ", "m": "マ ミ ム メ モ", "r": "ラ リ ル レ ロ", "g": "ガ ギ グ ゲ ゴ",
-        "d": "ダ ディ ドゥ デ ド", "b": "バ ビ ブ ベ ボ", "p": "パ ピ プ ペ ポ", "x": "ハ ヒ フ ヘ ホ",
-        "f": "ファ フィ フ フェ フォ", "ch": "チャ チ チュ チェ チョ", "sh": "シャ シ シュ シェ ショ",
-        "nJ": "ニャ ニ ニュ ニェ ニョ", "y": "ヤ イ ユ イェ ヨ", "w": "ワ ウィ ウ ウェ ウォ"}
-KANA = {c: dict(zip("aiueo", row.split())) for c, row in KANA.items()}
-
-
-def kana(before, vowel, after):
-    """Approximate a Spanish syllable for the Japanese Sinsy voices."""
-    same = dict(l="r", rr="r", B="b", D="d", G="g")
-    before = [same.get(p, p) for p in before]
-    out = ""
-    while before:
-        c, *before = before
-        if not before:
-            return out + KANA[c][vowel] + "".join(map(coda, after))
-        if before[0] in "yw" and len(before) == 1 and c not in "yw":
-            return out + KANA[c]["i" if before[0] == "y" else "u"] + KANA[""][vowel] + "".join(map(coda, after))
-        out += KANA[c]["o" if c in "td" else "u"]
-    return out + KANA[""][vowel] + "".join(map(coda, after))
-
-
-def coda(p):
-    if p in "nm":
-        return "ン"
-    if p.lower() in "aiueo":
-        return KANA[""][p.lower()]
-    p = dict(l="r", rr="r").get(p, p)
-    return KANA[p]["o" if p in "td" else "u"]

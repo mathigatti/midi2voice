@@ -1,20 +1,29 @@
 """Offline singing with the CHiAKi DiffSinger voicebank."""
 import json
 import os
-import wave
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 
-from . import english, spanish
-from .melody import melody
-from .voicebank import find_voicebank
+from .song import SR, add, phrases
+from .voices import find_voicebank
 
-SR, HOP = 44100, 512
+HOP = 512
 FPS = SR / HOP
 PAD = 0.5
 EDGE = 8  # silent frames kept around each phrase
+
+
+def resize(mel, formants):
+    """Stretch a spectrogram along frequency. Bins follow the Slaney mel scale of the voicebank, 40 to 16000 Hz."""
+    top = 15 + np.log(16)/np.log(6.4)*27
+    m = np.linspace(40*3/200, top, 130)[1:-1]
+    hz = np.where(m < 15, m*200/3, 1000*np.exp((m-15)*np.log(6.4)/27))
+    x = np.interp(hz/formants, hz, np.arange(128))
+    i = np.minimum(x.astype(int), 126)
+    a = (x-i).astype(np.float32)
+    return mel[..., i]*(1-a) + mel[..., i+1]*a
 
 
 def frames(seconds):
@@ -31,7 +40,8 @@ def providers(device):
 
 
 class Voice:
-    def __init__(self, folder, device="auto"):
+    def __init__(self, folder, device="auto", formants=1, expression=1):
+        self.formants, self.expression = formants, expression
         self.dir = Path(folder)
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
@@ -106,7 +116,7 @@ class Voice:
         note_dur[0] -= head
         note_dur[-1] += total - note_dur.sum()
         pitch = self.run("pitch", encoder_out=enc, ph_dur=ph_dur, note_midi=np.array([midi], np.float32),
-                         note_dur=note_dur[None], pitch=flat, expr=np.ones_like(flat),
+                         note_dur=note_dur[None], pitch=flat, expr=np.full_like(flat, self.expression),
                          retake=np.ones((1, total), bool), spk_embed=self.spk("pitch", total),
                          steps=np.array(steps[0], np.int64))[0]
         enc = self.run("linguistic-variance", tokens=tokens, languages=langs, ph_dur=ph_dur)[0]
@@ -115,46 +125,19 @@ class Voice:
                                    tension=zero, retake=np.ones((1, total, 2), bool),
                                    spk_embed=self.spk("variance", total), steps=np.array(steps[1], np.int64))
         f0 = (440 * 2 ** ((pitch - 69) / 12)).astype(np.float32)
-        mel = self.run("acoustic", tokens=tokens, languages=langs, durations=ph_dur, f0=f0, tension=tension,
+        # To change the size of the voice, sing at another pitch and stretch the spectrum back to the right one.
+        # The voicebank's own gender input barely moves the formants.
+        mel = self.run("acoustic", tokens=tokens, languages=langs, durations=ph_dur, f0=f0/np.float32(self.formants), tension=tension,
                        breathiness=breath, gender=zero, velocity=zero + 1, spk_embed=self.spk("acoustic", total),
                        depth=np.array(.3, np.float32), steps=np.array(steps[2], np.int64))[0]
-        wav = self.run("vocoder", mel=mel, f0=f0)[0].reshape(-1)
+        wav = self.run("vocoder", mel=resize(mel, self.formants), f0=f0)[0].reshape(-1)
         return origin, wav
 
 
-def phonetize(lines, notes, lang, yeismo="sh"):
-    if lang == "english":
-        return english.phonetize(lines, notes)
-    if lang != "spanish":
-        raise ValueError("Use spanish or english")
-    es = lambda phones: ["es/"+p for p in phones]
-    return [(es(b), "es/"+v, es(a), ns)
-            for b, v, a, ns in spanish.phonetize(spanish.align(lines, notes), yeismo)]
-
-
-def render(lines, midi, output, folder=None, lang="spanish", bpm=None, shift=0, yeismo="sh", steps=(10, 10, 10), device="auto"):
-    notes, duration = melody(midi, bpm)
-    notes = [(a, b, key + shift) for a, b, key in notes]
-    syls = phonetize(lines, notes, lang, yeismo)
-    phrases = [[syls[0]]]
-    for s in syls[1:]:
-        if s[3][0][0] - phrases[-1][-1][3][-1][1] > .05:
-            phrases.append([])
-        phrases[-1].append(s)
-    voice = Voice(find_voicebank(folder), device)
-    audio = np.zeros(round(duration * SR), np.float32)
-    for phrase in phrases:
+def sing(syls, seconds, preset, folder=None, steps=(10, 10, 10), device="auto"):
+    voice = Voice(find_voicebank(folder), device, preset.formants, preset.expression)
+    audio = np.zeros(round(seconds * SR), np.float32)
+    for phrase in phrases(syls):
         origin, wav = voice.phrase(phrase, steps)
-        at = round(origin * SR)
-        wav = wav[max(0, -at):]
-        at = max(0, at)
-        wav = wav[:len(audio) - at]
-        audio[at:at+len(wav)] += wav
-    peak = np.abs(audio).max()
-    if not np.isfinite(peak) or not peak:
-        raise ValueError("No usable audio")
-    with wave.open(str(output), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(SR)
-        f.writeframes((audio * (30000 / peak)).astype("<i2").tobytes())
+        add(audio, wav, origin)
+    return audio

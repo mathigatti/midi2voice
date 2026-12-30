@@ -5,7 +5,7 @@ with open("README.md", encoding="utf-8") as fh:
 
 setuptools.setup(
     name="midi2voice",
-    version="2.0.0",
+    version="3.0.0",
     author="Mathias Gatti",
     author_email="mathigatti@gmail.com",
     description="Singing synthesis from MIDI file",
@@ -19,6 +19,5 @@ setuptools.setup(
         "Operating System :: OS Independent",
     ],
     install_requires=["cmudict", "mido", "numpy", "onnxruntime"],
-    extras_require={"sinsy": ["Pyphen", "pypinyin", "requests"]},
     python_requires='>=3.9',
 )

@@ -1,21 +1,20 @@
 import hashlib
 import os
-import sys
 import tempfile
 import unittest
 import wave
-import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest import mock
 
 import mido
+import numpy as np
 
 import midi2voice
-from midi2voice import english, sinsy, voicebank
+from midi2voice import chiaki, english, metal, voices
 from midi2voice.melody import melody
-from midi2voice.midi2xml import mandarin_pinyin, midi2xml
-from midi2voice.spanish import align, kana, phonetize, split, stresses, syllabify, syllables
+from midi2voice.song import octaves
+from midi2voice.spanish import align, phonetize, stresses, syllabify, syllables
 
 INPUTS = Path(__file__).resolve().parents[1]/"inputs"
 
@@ -55,36 +54,6 @@ class MelodyTest(Folder):
             melody(self.dir/"a.mid")
 
 
-class ScoreTest(Folder):
-    def read(self, text, midi, lang="english"):
-        midi2xml(text, midi, self.dir/"voice.xml", 100, lang)
-        return ET.parse(self.dir/"voice.xml").getroot()
-
-    def test_ties_rests_and_escaping(self):
-        path = self.dir/"a.mid"
-        write_midi(path, [(480, 1, 61), (1430, 0, 61), (1440, 1, 62), (1920, 0, 62)], meter=(3, 4))
-        root = self.read(["rock & roll"], path)
-        measures = root.findall(".//measure")
-        self.assertEqual([sum(int(d.text) for d in m.iter("duration")) for m in measures], [36, 36])
-        self.assertIsNotNone(root.find(".//note/rest"))
-        self.assertEqual([t.text for t in root.iter("text")][0], "rock")
-        path = self.dir/"b.mid"
-        write_midi(path, [(960, 1, 60), (2880, 0, 60)])
-        root = self.read(["la<"], path)
-        self.assertEqual([t.get("type") for t in root.iter("tie")], ["start", "stop"])
-        self.assertEqual([t.text for t in root.iter("text")], ["la<"])
-
-    def test_every_note_has_a_lyric(self):
-        for name, lang in (("shallow", "english"), ("twinkle", "english"), ("la_cucaracha", "spanish"), ("la_cucaracha", "japanese")):
-            root = self.read(lines(name), INPUTS/f"{name}.mid", lang)
-            self.assertEqual(len(root.findall(".//lyric")), len(melody(INPUTS/f"{name}.mid")[0]))
-
-
-class MandarinTest(unittest.TestCase):
-    def test_pinyin(self):
-        self.assertEqual(mandarin_pinyin(["一闪，一闪\n", "liang jing 晶!\n"]), ["yi", "shan", "yi", "shan", "liang", "jing", "jing"])
-
-
 class SpanishTest(unittest.TestCase):
     def test_hold(self):
         notes = [(0, 1, 60), (1, 2, 62)]
@@ -122,11 +91,6 @@ class SpanishTest(unittest.TestCase):
         self.assertEqual(sung("Tengo una máquina loca", 8), "ten-gou-na-ma-qui-na-lo-ca")
         self.assertEqual(sung("Tengo una máquina loca", 9), "ten-go-u-na-ma-qui-na-lo-ca")
 
-    def test_kana(self):
-        self.assertEqual([kana(*split(s)) for s in ("tie", "prin", "cha", "pue", "nar")],
-                         ["ティエ", "プリン", "チャ", "プエ", "ナル"])
-
-
 class EnglishTest(unittest.TestCase):
     def test_syllables(self):
         self.assertEqual(["".join(p.split("/")[-1] for p in (*b, v, *a)) for b, v, a in
@@ -145,48 +109,72 @@ class EnglishTest(unittest.TestCase):
 
 
 class BackendTest(Folder):
-    def test_missing_sinsy_dependencies(self):
-        for package in ("requests", "pyphen", "pypinyin"):
-            loaded = {k: v for k, v in sys.modules.items() if k not in ("midi2voice.sinsy", "midi2voice.midi2xml", "midi2voice.lyrics_tokenizer")}
-            loaded[package] = None
-            hidden = {k: v for k, v in vars(midi2voice).items() if k not in ("sinsy", "midi2xml", "lyrics_tokenizer")}
-            with mock.patch.dict(sys.modules, loaded, clear=True), mock.patch.dict(vars(midi2voice), hidden, clear=True):
-                with self.assertRaisesRegex(RuntimeError, f"'{package}'.*pip install"):
-                    midi2voice.renderize_voice(["la"], INPUTS/"twinkle.mid", backend="sinsy", out_folder=self.dir)
-
     def test_invalid_options(self):
-        for bad in (dict(lang="mandarin"), dict(gender="male"), dict(backend="x"),
-                    dict(backend="sinsy", lang="mandarin", gender="male"), dict(tempo=0)):
+        for bad in (dict(lang="mandarin"), dict(voice="metal"), dict(voice="x", backend="lite"), dict(backend="sinsy"), dict(tempo=0)):
             with self.assertRaises(ValueError):
                 midi2voice.renderize_voice(["la"], INPUTS/"twinkle.mid", out_folder=self.dir, **bad)
 
-    def test_sinsy_request(self):
-        post = mock.Mock(ok=True, json=lambda: {"links": {"wav": "/files/a.wav"}})
-        with mock.patch.object(sinsy.requests, "post", return_value=post) as sent, \
-             mock.patch.object(sinsy.requests, "get", return_value=mock.Mock(content=b"RIFF")) as got:
-            midi2voice.renderize_voice(lines("twinkle"), INPUTS/"twinkle.mid", 96, "english", "male", 0, self.dir, 1.5, 2, .4, "sinsy")
-        self.assertEqual(sent.call_args.kwargs["params"], {"voice_name": "m00003e_beta", "alpha": .4, "vibpow": 1.5, "f0shift": 2})
-        self.assertEqual(got.call_args.args[0], "https://sinsy.sp.nitech.ac.jp/files/a.wav")
-        self.assertEqual((self.dir/"voice.wav").read_bytes(), b"RIFF")
-        self.assertIn('tempo="96"', (self.dir/"voice.xml").read_text(encoding="utf-8"))
+    def test_octaves_keep_the_key(self):
+        self.assertEqual([octaves([(0, 1, k)], c) for k, c in ((72, 55), (55, 55), (60, 70), (69, None))], [-12, 0, 12, 0])
+
+    def test_resize(self):
+        """The spectrum of a bigger voice moves down."""
+        peak = np.exp(-(np.arange(128, dtype=np.float32)-80)**2/20)[None, None]
+        np.testing.assert_allclose(chiaki.resize(peak, 1), peak, atol=1e-5)
+        self.assertLess(chiaki.resize(peak, .8).argmax(), 78)
+        self.assertGreater(chiaki.resize(peak, 1.2).argmax(), 82)
+
+    def test_metal(self):
+        """Every sound of both languages has a recording to borrow."""
+        names = sorted({*metal.KANA.values(), "ん"})
+        rng = np.random.default_rng(0)
+        np.savez(self.dir/"bank.npz", names=names, audio=rng.integers(-3000, 3000, 50000, "<i2"), cuts=[[0, 50000, 1000, 6000, 49000]]*len(names))
+        voice = metal.Voice(self.dir/"bank.npz")
+        note = [(0, .4, 60)]
+        for lang, onsets, vowels, codas in (
+                ("es/", "b B d D g G f x k l m n p r rr s t ch nJ sh zh jh y w", "a e i o u", "I U n s r l m k d"),
+                ("en/", "b ch d dh f g jh k l m n p r s sh t th v w y z zh tr dr", "aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw", "ng z th v l")):
+            syls = [([lang+a], lang+v, [lang+b], [(i*.4, i*.4+.4, 60)]) for i, (a, v, b) in enumerate(
+                (a, v, b) for a in onsets.split() for v in vowels.split() for b in codas.split()[:1])]
+            syls += [([], lang+"a" if lang == "es/" else "en/aa", [lang+b], note) for b in codas.split()]
+            for before, vowel, after, _ in syls + [(["hh"], syls[0][1], [], note)]:
+                metal.syllable(voice, before, vowel, after)
+            self.assertTrue(np.isfinite(metal.sing(syls[:6], 2.4, bank=self.dir/"bank.npz")).all())
+
+    @unittest.skipUnless(os.environ.get("LITE_BANKS"), "Set LITE_BANKS to download the lite voices and sing")
+    def test_lite(self):
+        for lang, song in (("spanish", "la_cucaracha"), ("english", "twinkle")):
+            for voice in midi2voice.BACKENDS["lite"]:
+                midi2voice.renderize_voice(lines(song), INPUTS/f"{song}.mid", lang=lang, voice=voice, backend="lite", out_folder=self.dir)
+                with wave.open(str(self.dir/"voice.wav")) as f:
+                    self.assertAlmostEqual(f.getnframes()/f.getframerate(), melody(INPUTS/f"{song}.mid")[1], 3)
 
 
 class VoicebankTest(Folder):
+    def test_bank_download(self):
+        (self.dir/"metal.npz").write_bytes(b"x")
+        with mock.patch.dict(os.environ, MIDI2VOICE_HOME=str(self.dir/"home")), \
+             mock.patch.object(voices, "BANKS_URL", self.dir.as_uri()+"/"):
+            with self.assertRaises(RuntimeError):
+                voices.find_bank("metal")
+            with mock.patch.dict(voices.BANKS_SHA256, metal=hashlib.sha256(b"x").hexdigest()):
+                self.assertEqual(voices.find_bank("metal").read_bytes(), b"x")
+
     def test_download(self):
         archive = self.dir/"voice.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("Chiaki/files/acoustic.onnx", "x")
         sha = hashlib.sha256(archive.read_bytes()).hexdigest()
         with mock.patch.dict(os.environ, MIDI2VOICE_HOME=str(self.dir/"home")), \
-             mock.patch.object(voicebank, "URL", archive.as_uri()):
+             mock.patch.object(voices, "URL", archive.as_uri()):
             with self.assertRaises(RuntimeError):
-                voicebank.find_voicebank()
+                voices.find_voicebank()
             self.assertEqual(list((self.dir/"home").iterdir()), [])
-            with mock.patch.object(voicebank, "SHA256", sha):
-                folder = voicebank.find_voicebank()
-            self.assertEqual(voicebank.find_voicebank(), folder)
+            with mock.patch.object(voices, "SHA256", sha):
+                folder = voices.find_voicebank()
+            self.assertEqual(voices.find_voicebank(), folder)
         with self.assertRaises(FileNotFoundError):
-            voicebank.find_voicebank(self.dir)
+            voices.find_voicebank(self.dir)
 
     @unittest.skipUnless(os.environ.get("CHIAKI_VOICEBANK"), "Set CHIAKI_VOICEBANK to sing with the real voice")
     def test_sing(self):

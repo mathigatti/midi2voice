@@ -31,6 +31,8 @@ python -m midi2voice -l inputs/la_cucaracha.txt -m inputs/la_cucaracha.mid -lang
 
 No Python? [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mathigatti/midi2voice/blob/master/midi2voice.ipynb)
 
+In a web page, the light backend is also an [npm package](web), `midi2voice`. It sings in the browser, with no server.
+
 ## Voices
 
 | Backend | Sound | Time for a 46 s song | Download |

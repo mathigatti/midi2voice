@@ -1,0 +1,46 @@
+{
+  "name": "midi2voice",
+  "version": "0.1.0",
+  "description": "Turn a melody (MIDI) and its lyrics into a singing voice, in the browser. English and Spanish.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "voices",
+    "VOICES.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.js",
+    "prepack": "tsc && ls voices/english.npz voices/spanish.npz voices/metal.npz voices/cmudict.txt"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mathigatti/midi2voice.git",
+    "directory": "web"
+  },
+  "author": "Mathias Gatti",
+  "license": "SEE LICENSE IN LICENSE",
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "homepage": "https://github.com/mathigatti/midi2voice/tree/master/web",
+  "keywords": [
+    "singing",
+    "singing-synthesis",
+    "voice-synthesis",
+    "midi",
+    "lyrics",
+    "vocaloid",
+    "utau",
+    "web-audio",
+    "spanish"
+  ]
+}

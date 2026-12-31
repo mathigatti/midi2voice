@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>midi2voice</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Turn a melody and some lyrics into a singing voice, in your browser.">
+<style>
+:root { --bg:#0e0f18; --panel:#171925; --line:#2a2d40; --ink:#f0f0f8; --dim:#9a9ebb; --c:#ff7a90; color-scheme:dark }
+body[data-voice=male] { --c:#5ca8ff } body[data-voice=idol] { --c:#40e0d0 } body[data-voice=metal] { --c:#ff5430 }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.5 "Ubuntu Sans",Ubuntu,system-ui,sans-serif }
+main { max-width:860px; margin:auto; padding:32px 16px 48px }
+header { display:flex; align-items:baseline; justify-content:space-between; gap:16px }
+h1 { margin:0; font-size:clamp(2rem,7vw,3.2rem); line-height:1.1 }
+#tag { color:var(--dim); margin:4px 0 24px }
+a { color:var(--c) }
+label, legend { font-weight:600; padding:0 }
+fieldset { border:0; padding:0; margin:0; min-width:0 }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px }
+.pill input { position:absolute; opacity:0 }
+.pill span { display:block; padding:9px 20px; border-radius:99px; border:2px solid var(--line); color:var(--dim); font-weight:700; cursor:pointer }
+.pill input:checked + span { background:var(--c); border-color:var(--c); color:var(--bg) }
+:focus-visible, .pill input:focus-visible + span { outline:3px solid var(--ink); outline-offset:2px }
+.grid { display:grid; gap:20px; margin-bottom:20px }
+@media (min-width:640px) { .grid { grid-template-columns:auto auto; justify-content:space-between } }
+textarea, select { width:100%; background:var(--panel); color:var(--ink); border:2px solid var(--line); border-radius:14px; padding:12px 14px; font:inherit; margin-top:6px }
+textarea { min-height:132px; resize:vertical; font-size:1.1rem }
+canvas { display:block; width:100%; height:170px; margin:20px 0 6px; cursor:pointer }
+.bar { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+button, .button { font:inherit; font-weight:800; border:0; border-radius:14px; padding:13px 28px; background:var(--c); color:var(--bg); cursor:pointer; text-decoration:none }
+button:disabled { opacity:.55; cursor:progress }
+.button { background:none; color:var(--c); box-shadow:inset 0 0 0 2px var(--c) }
+#status { color:var(--dim); min-height:1.5em; flex:1 1 220px }
+#status.error { color:#ffb1a1 }
+small, footer { color:var(--dim) }
+footer { margin-top:40px; border-top:1px solid var(--line); padding-top:16px; font-size:.9rem }
+#lang { background:none; color:var(--dim); padding:4px 0; font-weight:600; text-decoration:underline }
+[hidden] { display:none!important }
+</style>
+<main>
+  <header><h1>midi2voice</h1><button id="lang" type="button"></button></header>
+  <p id="tag"></p>
+  <div class="grid">
+    <fieldset><legend data-t="voice"></legend><div class="row" id="voices"></div></fieldset>
+    <fieldset><legend data-t="sings"></legend><div class="row" id="langs"></div></fieldset>
+  </div>
+  <label><span data-t="melody"></span>
+    <select id="song"><option value="la_cucaracha">La cucaracha</option><option value="twinkle">Twinkle twinkle little star</option><option value="file" data-t="own"></option></select></label>
+  <input id="file" type="file" accept=".mid,.midi,audio/midi" hidden>
+  <p style="margin:16px 0 0"><label><span data-t="lyrics"></span><textarea id="lyrics" spellcheck="false"></textarea></label><small data-t="hint"></small></p>
+  <canvas id="roll" aria-hidden="true"></canvas>
+  <div class="bar"><button id="go" type="button"></button><a class="button" id="save" download="voice.wav" hidden></a><span id="status" role="status"></span></div>
+  <footer id="foot"></footer>
+</main>
+<script type="module">
+import { sing, toWav } from "./midi2voice/index.js";
+import { melody } from "./midi2voice/melody.js";
+const T = {
+  en: { tag: "A melody and some lyrics become a singing voice. Everything happens in your browser.", voice: "Voice", sings: "Lyrics in", melody: "Melody", own: "Your own MIDI…", lyrics: "Lyrics",
+    hint: "One verse per line. Write whatever you want: it needs about one syllable per note.", go: "Sing", stop: "Stop", save: "Download WAV", other: "Español", download: "Downloading the voice", sing: "Singing",
+    done: (s, t) => `${s.toFixed(0)} s of singing made in ${t.toFixed(1)} s`, few: (n, m) => `Too many syllables: these lyrics need at least ${n} notes and the melody has ${m}. Shorten them.`, names: { female: "female", male: "male", idol: "idol", metal: "metal" },
+    foot: 'Free and open source: <a href="https://github.com/mathigatti/midi2voice">github.com/mathigatti/midi2voice</a>. Metal voice: Hakaine Maiko, by Maiko of DAZZLE VISION. The other voices are derived from CHiAKi (DiffSinger), not official, only for research and non-commercial use.' },
+  es: { tag: "Una melodía y una letra se convierten en una voz que canta. Todo pasa en tu navegador.", voice: "Voz", sings: "Letra en", melody: "Melodía", own: "Tu propio MIDI…", lyrics: "Letra",
+    hint: "Un verso por línea. Escribí lo que quieras: hace falta más o menos una sílaba por nota.", go: "Cantar", stop: "Parar", save: "Bajar WAV", other: "English", download: "Bajando la voz", sing: "Cantando",
+    done: (s, t) => `${s.toFixed(0)} s de canto hechos en ${t.toFixed(1)} s`, few: (n, m) => `Sobran sílabas: esta letra necesita al menos ${n} notas y la melodía tiene ${m}. Acortala.`, names: { female: "femenina", male: "masculina", idol: "idol", metal: "metal" },
+    foot: 'Gratis y de código abierto: <a href="https://github.com/mathigatti/midi2voice">github.com/mathigatti/midi2voice</a>. Voz metal: Hakaine Maiko, de Maiko (DAZZLE VISION). Las otras voces derivan de CHiAKi (DiffSinger), no son oficiales y son solo para investigación y uso no comercial.' },
+};
+const $ = id => document.getElementById(id), state = { ui: navigator.language.startsWith("es") ? "es" : "en", voice: "female", lang: "spanish" };
+const canvas = $("roll"), ctx = canvas.getContext("2d");
+let midi, tune, url, source, audioContext, song, startedAt = 0;
+
+const pills = (box, name, items) => box.innerHTML = items.map(([v, text]) => `<label class="pill"><input type="radio" name="${name}" value="${v}" ${state[name] === v ? "checked" : ""}><span>${text}</span></label>`).join("");
+function translate() {
+  const t = T[state.ui];
+  document.documentElement.lang = state.ui;
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t[e.dataset.t]);
+  $("tag").textContent = t.tag; $("lang").textContent = t.other; $("foot").innerHTML = t.foot; $("save").textContent = t.save; $("go").textContent = source ? t.stop : t.go;
+  pills($("voices"), "voice", Object.entries(t.names));
+  pills($("langs"), "lang", [["spanish", "español"], ["english", "English"]]);
+}
+function say(text, error) { $("status").textContent = text; $("status").className = error ? "error" : ""; }
+function stop() { const s = source; source = null; s?.stop(); $("go").textContent = T[state.ui].go; draw(); }
+function forget() { stop(); song = null; $("save").hidden = true; say(""); }
+function useMidi(data) { forget(); midi = data; tune = melody(new Uint8Array(data)); draw(); }
+async function example(name) {
+  const [m, l] = await Promise.all([fetch(`songs/${name}.mid`).then(r => r.arrayBuffer()), fetch(`songs/${name}.txt`).then(r => r.text())]);
+  useMidi(m); $("lyrics").value = l.trim(); state.lang = name === "twinkle" ? "english" : "spanish"; translate();
+}
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  if (!tune) return;
+  const color = getComputedStyle(document.body).getPropertyValue("--c"), keys = tune.notes.map(n => n[2]), lo = Math.min(...keys), hi = Math.max(...keys);
+  const now = source ? audioContext.currentTime - startedAt : -1, step = Math.min((h - 30) / Math.max(hi - lo, 1), 16);
+  const x = t => t / tune.seconds * w, y = k => h / 2 + ((lo + hi) / 2 - k) * step;
+  for (const [a, b, k] of tune.notes) {
+    ctx.fillStyle = color; ctx.globalAlpha = now >= a ? 1 : .35;
+    ctx.beginPath(); ctx.roundRect(x(a) + 1, y(k) - 6, Math.max(x(b) - x(a) - 2, 2), 12, 6); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (now >= 0) { ctx.fillStyle = "#f0f0f8"; ctx.fillRect(x(now), 0, 2, h); if (source) requestAnimationFrame(draw); }
+}
+function play(from = 0) {
+  source?.stop(); source = null;
+  const buffer = audioContext.createBuffer(1, song.audio.length, song.sampleRate); buffer.copyToChannel(song.audio, 0);
+  const s = audioContext.createBufferSource(); s.buffer = buffer; s.connect(audioContext.destination);
+  s.onended = () => { if (source === s) stop(); };
+  s.start(0, from); source = s; startedAt = audioContext.currentTime - from; $("go").textContent = T[state.ui].stop; draw();
+}
+$("go").onclick = async () => {
+  if (source) return stop();
+  audioContext ??= new AudioContext(); audioContext.resume();
+  if (song) return play();
+  $("go").disabled = true;
+  const begin = performance.now(), t = T[state.ui]; let downloaded = begin;
+  say(t.sing + "…");
+  try {
+    song = await sing({ midi, lyrics: $("lyrics").value, lang: state.lang, voice: state.voice, voices: "voices/" }, (stage, part) => {
+      if (stage === "download") downloaded = performance.now();
+      say(`${t[stage]}… ${Math.round(part * 100)}%`);
+    });
+    say(t.done(song.audio.length / song.sampleRate, (performance.now() - downloaded) / 1000));
+    if (url) URL.revokeObjectURL(url);
+    $("save").href = url = URL.createObjectURL(toWav(song)); $("save").hidden = false;
+    play();
+  } catch (e) {
+    const few = /at least (\d+) notes and the melody has (\d+)/.exec(e.message);
+    say(few ? t.few(few[1], few[2]) : e.message, true);
+  } finally { $("go").disabled = false; }
+};
+document.body.addEventListener("change", e => {
+  const { name, value } = e.target;
+  if (name === "voice" || name === "lang") { state[name] = value; document.body.dataset.voice = state.voice; forget(); }
+});
+$("lyrics").oninput = forget;
+$("song").onchange = e => e.target.value === "file" ? $("file").click() : example(e.target.value);
+$("file").onchange = async e => { const f = e.target.files[0]; if (f) try { useMidi(await f.arrayBuffer()); } catch (error) { say(error.message, true); } };
+$("lang").onclick = () => { state.ui = state.ui === "es" ? "en" : "es"; say(""); translate(); };
+canvas.onclick = e => song && play(e.offsetX / canvas.clientWidth * tune.seconds);
+addEventListener("resize", draw);
+translate(); example("la_cucaracha").catch(e => say(e.message, true));
+</script>

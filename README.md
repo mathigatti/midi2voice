@@ -48,6 +48,7 @@ Choose a voice with `-v`: `hanami` (English only, a separate 540 MB download), `
 - Syllables are matched to the notes automatically. Use hyphens to force a split (`ca-mi-nar`) and a separate `_` to hold a syllable for one more note.
 - Change the pitch with `-p` and the tempo with `-t`. See every option with `python -m midi2voice --help`.
 - From Python: `from midi2voice import renderize_voice`.
+- For AI agents, [SKILL.md](SKILL.md) explains how to prepare a melody and check the result.
 
 ## Credits
 

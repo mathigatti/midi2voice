@@ -11,7 +11,7 @@ import mido
 import numpy as np
 
 import midi2voice
-from midi2voice import chiaki, english, metal, voices
+from midi2voice import chiaki, english, hanami, metal, voices
 from midi2voice.melody import melody
 from midi2voice.song import octaves
 from midi2voice.spanish import align, phonetize, stresses, syllabify, syllables
@@ -110,7 +110,7 @@ class EnglishTest(unittest.TestCase):
 
 class BackendTest(Folder):
     def test_invalid_options(self):
-        for bad in (dict(lang="mandarin"), dict(voice="metal"), dict(voice="x", backend="lite"), dict(backend="sinsy"), dict(tempo=0)):
+        for bad in (dict(lang="mandarin"), dict(voice="metal"), dict(voice="hanami", lang="spanish"), dict(voice="hanami", backend="lite"), dict(voice="x", backend="lite"), dict(backend="sinsy"), dict(tempo=0)):
             with self.assertRaises(ValueError):
                 midi2voice.renderize_voice(["la"], INPUTS/"twinkle.mid", out_folder=self.dir, **bad)
 
@@ -123,6 +123,15 @@ class BackendTest(Folder):
         np.testing.assert_allclose(chiaki.resize(peak, 1), peak, atol=1e-5)
         self.assertLess(chiaki.resize(peak, .8).argmax(), 78)
         self.assertGreater(chiaki.resize(peak, 1.2).argmax(), 82)
+
+    def test_hanami_lands_on_the_notes(self):
+        """A model that sings flat is moved up, without listening to the rests nor chasing a big leap."""
+        midi, durations, rests = [60, 60, 64, 64], [10, 40, 40, 10], [True, False, False, True]
+        sung = np.repeat(np.array(midi, np.float32), durations)
+        sung[:10] = 30
+        self.assertAlmostEqual(hanami.correction(sung - .2, midi, durations, rests), .2, 4)
+        self.assertAlmostEqual(hanami.correction(sung - 5, midi, durations, rests), .6, 4)
+        self.assertEqual(hanami.split(["en/tr", "en/s"]), ["en/t", "en/r", "en/s"])
 
     def test_metal(self):
         """Every sound of both languages has a recording to borrow."""
@@ -175,6 +184,25 @@ class VoicebankTest(Folder):
             self.assertEqual(voices.find_voicebank(), folder)
         with self.assertRaises(FileNotFoundError):
             voices.find_voicebank(self.dir)
+
+    def test_hanami_download(self):
+        """The zip has one folder on top, with a name that does not matter."""
+        archive = self.dir/"voice.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("Hoshino Hanami [Beta2]/dsmain/acoustic.onnx", "x")
+            z.writestr("Hoshino Hanami [Beta2]/readme.txt", "x")
+        sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with mock.patch.dict(os.environ, MIDI2VOICE_HOME=str(self.dir/"home")), \
+             mock.patch.object(voices, "HANAMI_URL", archive.as_uri()), mock.patch.object(voices, "HANAMI_SHA256", sha):
+            self.assertTrue((voices.find_hanami()/"readme.txt").is_file())
+
+    @unittest.skipUnless(os.environ.get("HANAMI_VOICEBANK"), "Set HANAMI_VOICEBANK to sing with the real voice")
+    def test_sing_hanami(self):
+        write_midi(self.dir/"a.mid", [(0, 1, 60), (480, 0, 60), (480, 1, 62), (1440, 0, 62)])
+        midi2voice.renderize_voice(["hello"], self.dir/"a.mid", voice="hanami", out_folder=self.dir, steps=(2, 2, 2),
+                                   voicebank=os.environ["HANAMI_VOICEBANK"])
+        with wave.open(str(self.dir/"voice.wav")) as f:
+            self.assertAlmostEqual(f.getnframes()/f.getframerate(), melody(self.dir/"a.mid")[1], 3)
 
     @unittest.skipUnless(os.environ.get("CHIAKI_VOICEBANK"), "Set CHIAKI_VOICEBANK to sing with the real voice")
     def test_sing(self):

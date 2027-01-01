@@ -1,6 +1,6 @@
 import os
 
-BACKENDS = {"chiaki": ("female", "male", "idol"), "lite": ("female", "male", "idol", "metal")}
+BACKENDS = {"chiaki": ("female", "male", "idol", "hanami"), "lite": ("female", "male", "idol", "metal")}
 LANGUAGES = ("english", "spanish")
 
 
@@ -16,8 +16,11 @@ def renderize_voice(lyrics, midi_path, tempo=None, lang="english", voice="female
 	if lang not in LANGUAGES:
 		raise ValueError(f"Cannot sing in {lang}. Use one of: {', '.join(LANGUAGES)}")
 	if voice not in BACKENDS[backend]:
-		hint = ". Use the lite backend (-b lite)" if voice in BACKENDS["lite"] else ""
+		other = next((b for b in BACKENDS if voice in BACKENDS[b]), None)
+		hint = f". Use the {other} backend (-b {other})" if other else ""
 		raise ValueError(f"The {backend} backend does not have the voice '{voice}'{hint}")
+	if voice == "hanami" and lang != "english":
+		raise ValueError("hanami only sings in English")
 	if tempo is not None and tempo <= 0:
 		raise ValueError("Tempo must be positive")
 
@@ -29,7 +32,10 @@ def renderize_voice(lyrics, midi_path, tempo=None, lang="english", voice="female
 	shift = f0shift + octaves(notes, preset.center)
 	syls = phonetize(lyrics, [(a, b, key+shift) for a, b, key in notes], lang, yeismo)
 
-	if backend == "chiaki":
+	if voice == "hanami":
+		from .hanami import sing
+		audio = sing(syls, seconds, voicebank, steps, device)
+	elif backend == "chiaki":
 		from .chiaki import sing
 		audio = sing(syls, seconds, preset, voicebank, steps, device)
 	elif voice == "metal":

@@ -40,7 +40,7 @@ In a web page, the light backend is also an [npm package](web), `midi2voice`. It
 | `chiaki` (default) | More natural, uses [neural networks](https://huggingface.co/chiakic/chiaki-diffsinger) | About 48 s on a laptop CPU | About 450 MB |
 | `lite` | More synthetic, [no neural networks](tools/lite_bank) | About 1 s | 5 to 13 MB per voice file |
 
-Choose a voice with `-v`: `female`, `male`, `idol` (bright, vocaloid style) or `metal` (screams, only in `lite`, hard to understand).
+Choose a voice with `-v`: `hanami` (English only, a separate 540 MB download), `female`, `male`, `idol` (bright, vocaloid style) or `metal` (screams, only in `lite`, hard to understand).
 
 ## Tips
 
@@ -56,6 +56,7 @@ Made by [Mathias Gatti](https://mathigatti.com). To cite it: [![DOI](https://zen
 The code is MIT. The voices have their own terms:
 
 - **`chiaki`:** credit `Vocal: CHiAKi (DiffSinger)`. Songs can be commercial.
+- **`hanami`:** [Hoshino Hanami -LoveSong-](https://github.com/lottev1991/LotteV-Voicebank-Update-Repo/releases/tag/v0.0.2b), a beta voice by [Lotte V](https://lottev.moe). Credit Lotte V and do not upload the voicebank again. The voice allows commercial use (CC BY 4.0), but the vocoder in the same download is CC BY-NC-SA 4.0, **so treat it as non-commercial**.
 - **`lite` (`female`, `male`, `idol`):** derived from CHiAKi audio, not an official release. **Only for research and non-commercial use**, and [these conditions](tools/lite_bank#terms-of-the-voice) apply to anything derived from them.
 - **`metal`:** Hakaine Maiko, by Maiko of DAZZLE VISION. Free to use, also commercially. Tell them first if you use the character itself commercially.
 

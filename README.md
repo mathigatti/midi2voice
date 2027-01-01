@@ -10,6 +10,15 @@ Watch it in [English](https://youtu.be/S2Z0xi2kEjw) or [Spanish](https://youtu.b
 
 The Spanish lyrics were made with [poesia-skill](https://github.com/mathigatti/poesia-skill), a Claude Code skill that checks meter and rhyme. It is handy to write verses that fit a melody.
 
+### A full song: Sweet Dreams
+
+[<img src="docs/sweet-dreams.jpg" width="240" alt="Listen to Sweet Dreams with a synthetic voice">](https://soundcloud.com/mathias-gatti/sweet-dreams-rebuilt-as-code)
+
+[Listen on SoundCloud](https://soundcloud.com/mathias-gatti/sweet-dreams-rebuilt-as-code): a cover of "Sweet Dreams (Are Made of This)" by Eurythmics with no human singer and no samples.
+
+- **Voice:** sung by midi2voice with `-v hanami` (Hoshino Hanami, by Lotte V). Extra scripts then tuned the notes, timing and accents, and added the backing vocals and effects, so the plain command sounds a bit rougher.
+- **Music:** every instrument is [Strudel](https://strudel.cc) code, made with [audio2strudel](https://github.com/mathigatti/audio2strudel), a companion project that helps rebuild a recording as code. You can read [the code of this song](https://github.com/mathigatti/audio2strudel/blob/main/examples/songs/sweet-dreams.strudel).
+
 ## Hello world
 
 With Python 3.9+:

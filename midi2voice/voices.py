@@ -14,6 +14,11 @@ URL = f"https://huggingface.co/chiakic/chiaki-diffsinger/resolve/v{VERSION}/Chia
 SHA256 = "2fe632a2b28c7151422da4b1c9d706477717b1d86bbd69615d5c3c33ad6540b3"
 TERMS = "https://chiaki.ch/en/character/chiaki#chiaki-terms"
 
+HANAMI = "hanami-beta2"
+HANAMI_URL = ("https://github.com/lottev1991/LotteV-Voicebank-Update-Repo/releases/download/v0.0.2b/"
+              "Hoshino.Hanami.-LoveSong-.AI.For.DiffSinger.Beta2.zip")
+HANAMI_SHA256 = "130ac04ebbf43c3ad13d80a3a9ae87c9d7b245f88bf3ff895a9e98fd78415a74"
+
 BANKS = "lite-1"
 BANKS_URL = f"https://github.com/mathigatti/midi2voice/releases/download/{BANKS}/"
 BANKS_SHA256 = {
@@ -37,6 +42,7 @@ VOICES = {
     "male": Preset(center=55, formants=.78, bright=2.5),
     "idol": Preset(center=70, formants=1.14, expression=.5, vibrato=.6, breath=-2, bright=1.5),
     "metal": Preset(),
+    "hanami": Preset(),
 }
 
 
@@ -72,33 +78,43 @@ def find_bank(name):
     return target
 
 
-def is_voicebank(folder):
-    return (Path(folder)/"files"/"acoustic.onnx").is_file()
+def is_voicebank(folder, model="files/acoustic.onnx"):
+    return (Path(folder)/model).is_file()
 
 
 def find_voicebank(folder=None):
+    return find("CHiAKi", folder, f"chiaki-{VERSION}", "files/acoustic.onnx", URL, SHA256, 450, f"its terms: {TERMS}")
+
+
+def find_hanami(folder=None):
+    return find("Hanami", folder, HANAMI, "dsmain/acoustic.onnx", HANAMI_URL, HANAMI_SHA256, 540,
+                "the terms in its readme.txt and __license folder")
+
+
+def find(name, folder, cached, model, url, sha256, size, terms):
+    """Folder of a voicebank: the given one, or the cached download. model tells where it starts."""
     if folder:
-        if not is_voicebank(folder):
-            raise FileNotFoundError(f"There is no CHiAKi voicebank in {folder}")
+        if not is_voicebank(folder, model):
+            raise FileNotFoundError(f"There is no {name} voicebank in {folder}")
         return Path(folder)
-    target = cache_folder()/f"chiaki-{VERSION}"
-    if not is_voicebank(target):
-        download(target)
+    target = cache_folder()/cached
+    if not is_voicebank(target, model):
+        print(f"Downloading the {name} voice to {target} (about {size} MB, only the first time).\n"
+              f"By downloading it you agree to {terms}", file=sys.stderr)
+        download(target, url, sha256, model)
     return target
 
 
-def download(target):
-    print(f"Downloading the CHiAKi {VERSION} voice to {target} (about 450 MB, only the first time).\n"
-          f"By downloading it you agree to its terms: {TERMS}", file=sys.stderr)
+def download(target, url, sha256, model):
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         archive = Path(temp)/"voice.zip"
-        fetch(URL, SHA256, archive)
+        fetch(url, sha256, archive)
         with zipfile.ZipFile(archive) as z:
             z.extractall(Path(temp)/"voice")
-        model = next((Path(temp)/"voice").glob("*/files/acoustic.onnx"), None)
-        if model is None:
+        found = next((Path(temp)/"voice").rglob(model), None)
+        if found is None:
             raise RuntimeError("The voice download has an unexpected layout")
         if target.exists():
             shutil.rmtree(target)
-        os.replace(model.parent.parent, target)
+        os.replace(found.parents[len(Path(model).parts)-1], target)

@@ -11,14 +11,15 @@ def main():
 	ap.add_argument("-lang", "--language", default="english", choices=LANGUAGES, help="Default: english")
 	ap.add_argument("-b", "--backend", default="chiaki", choices=list(BACKENDS),
 	   help="chiaki is neural and sounds better. lite uses no networks and is much faster and smaller. Default: chiaki")
-	ap.add_argument("-v", "--voice", default="female", choices=BACKENDS["lite"], help="metal needs -b lite. Default: female")
+	ap.add_argument("-v", "--voice", default="female", choices=list(dict.fromkeys(v for b in BACKENDS.values() for v in b)),
+	   help="hanami is the most natural, only in English. metal needs -b lite. Default: female")
 	ap.add_argument("-t", "--tempo", type=int, help="Song tempo in BPMs. Default: the MIDI tempo")
 	ap.add_argument("-p", "--pitch", default=0, type=int, help="Pitch shift, in half tones")
 	ap.add_argument("-d", "--destination_folder", default=".", help="Destination folder")
 	ap.add_argument("--yeismo", default="sh", choices=["sh", "zh", "y", "jh"], help="Spanish y/ll. sh is rioplatense, y is neutral")
 
 	chiaki = ap.add_argument_group("chiaki options")
-	chiaki.add_argument("--voicebank", help="CHiAKi voicebank folder. By default it is downloaded once")
+	chiaki.add_argument("--voicebank", help="Folder of the CHiAKi or Hanami voicebank. By default it is downloaded once")
 	chiaki.add_argument("--steps", type=int, nargs=3, default=(10, 10, 10), metavar=("PITCH", "VARIANCE", "ACOUSTIC"),
 	   help="Sampling steps. Fewer is faster. Default: 10 10 10")
 	chiaki.add_argument("--device", default="auto", choices=["auto", "cpu", "gpu"], help="gpu needs onnxruntime-gpu")

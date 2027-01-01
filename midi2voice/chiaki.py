@@ -39,17 +39,28 @@ def providers(device):
     return (gpu if device != "cpu" else []) + ["CPUExecutionProvider"]
 
 
+def load(folder, names, device):
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
+    return {k: ort.InferenceSession(str(folder/v), opts, providers=providers(device)) for k, v in names.items()}
+
+
+def render(voice, syls, seconds, steps):
+    audio = np.zeros(round(seconds * SR), np.float32)
+    for phrase in phrases(syls):
+        origin, wav = voice.phrase(phrase, steps)
+        add(audio, wav, origin)
+    return audio
+
+
 class Voice:
     def __init__(self, folder, device="auto", formants=1, expression=1):
         self.formants, self.expression = formants, expression
         self.dir = Path(folder)
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
         names = {n: f"files/{n}.onnx" for n in ("linguistic-dur", "dur", "linguistic-pitch", "pitch",
                                                 "linguistic-variance", "variance", "acoustic")}
         names["vocoder"] = next((self.dir/"dsvocoder").glob("*.onnx")).relative_to(self.dir)
-        self.s = {k: ort.InferenceSession(str(self.dir/v), opts, providers=providers(device))
-                  for k, v in names.items()}
+        self.s = load(self.dir, names, device)
         self.ids = json.loads((self.dir/"files/phonemes.json").read_text())
         self.lang = json.loads((self.dir/"files/languages.json").read_text())
         self.emb = {k: np.fromfile(self.dir/p/"embeds/chiaki.emb", "<f4") for k, p in
@@ -135,9 +146,4 @@ class Voice:
 
 
 def sing(syls, seconds, preset, folder=None, steps=(10, 10, 10), device="auto"):
-    voice = Voice(find_voicebank(folder), device, preset.formants, preset.expression)
-    audio = np.zeros(round(seconds * SR), np.float32)
-    for phrase in phrases(syls):
-        origin, wav = voice.phrase(phrase, steps)
-        add(audio, wav, origin)
-    return audio
+    return render(Voice(find_voicebank(folder), device, preset.formants, preset.expression), syls, seconds, steps)
